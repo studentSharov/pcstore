@@ -1,7 +1,5 @@
 package com.pcstore.pcstore.controller.dto;
 
-import com.pcstore.pcstore.entity.Product;
-
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -9,45 +7,33 @@ public class BuildResponse {
 
     private Long id;
     private String name;
+    private String ownerUsername;
     private LocalDateTime createdAt;
-    private List<Product> products;
-    private double totalPrice;
-    private String version;
+    private List<BuildItemResponse> items;
+    private double total;
+    private boolean ready;
+    private List<String> issues;
 
-    public BuildResponse() {
-    }
+    public BuildResponse() {}
 
-    public BuildResponse(Long id, String name, LocalDateTime createdAt,
-                         List<Product> products, double totalPrice) {
+    public BuildResponse(Long id, String name, String ownerUsername, LocalDateTime createdAt,
+                         List<BuildItemResponse> items, double total, boolean ready, List<String> issues) {
         this.id = id;
         this.name = name;
+        this.ownerUsername = ownerUsername;
         this.createdAt = createdAt;
-        this.products = products;
-        this.totalPrice = totalPrice;
-        this.version = "BUILD_RESPONSE_V2_OK";
+        this.items = items;
+        this.total = total;
+        this.ready = ready;
+        this.issues = issues;
     }
 
-    public Long getId() {
-        return id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public List<Product> getProducts() {
-        return products;
-    }
-
-    public double getTotalPrice() {
-        return totalPrice;
-    }
-
-    public String getVersion() {
-        return version;
-    }
+    public Long getId() { return id; }
+    public String getName() { return name; }
+    public String getOwnerUsername() { return ownerUsername; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public List<BuildItemResponse> getItems() { return items; }
+    public double getTotal() { return total; }
+    public boolean isReady() { return ready; }
+    public List<String> getIssues() { return issues; }
 }

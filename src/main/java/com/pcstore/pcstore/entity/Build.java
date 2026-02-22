@@ -14,58 +14,35 @@ public class Build {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "owner_username", nullable = false)
+    private String ownerUsername;
+
     @Column(nullable = false)
     private String name;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
-    @ManyToMany
-    @JoinTable(
-            name = "build_components",
-            joinColumns = @JoinColumn(name = "build_id"),
-            inverseJoinColumns = @JoinColumn(name = "product_id")
-    )
-    private List<Product> products = new ArrayList<>();
+    @OneToMany(mappedBy = "build", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<BuildItem> items = new ArrayList<>();
 
-    public Build() {
-    }
+    public Build() {}
 
     @PrePersist
     public void prePersist() {
-        if (createdAt == null) {
-            createdAt = LocalDateTime.now();
-        }
-        if (name == null || name.trim().isEmpty()) {
-            name = "Моя сборка";
-        }
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (name == null || name.trim().isEmpty()) name = "Моя збірка";
+        if (ownerUsername == null || ownerUsername.isBlank()) ownerUsername = "unknown";
     }
 
-    public Long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
+    public String getOwnerUsername() { return ownerUsername; }
+    public String getName() { return name; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public List<BuildItem> getItems() { return items; }
 
-    public String getName() {
-        return name;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public List<Product> getProducts() {
-        return products;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public void setProducts(List<Product> products) {
-        this.products = products;
-    }
+    public void setOwnerUsername(String ownerUsername) { this.ownerUsername = ownerUsername; }
+    public void setName(String name) { this.name = name; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public void setItems(List<BuildItem> items) { this.items = items; }
 }

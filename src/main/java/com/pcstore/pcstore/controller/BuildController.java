@@ -1,16 +1,21 @@
 package com.pcstore.pcstore.controller;
 
 import com.pcstore.pcstore.controller.dto.BuildCreateRequest;
+import com.pcstore.pcstore.controller.dto.BuildItemResponse;
 import com.pcstore.pcstore.controller.dto.BuildResponse;
 import com.pcstore.pcstore.entity.Build;
 import com.pcstore.pcstore.entity.Product;
+import com.pcstore.pcstore.exception.UnauthorizedException;
 import com.pcstore.pcstore.repository.BuildRepository;
 import com.pcstore.pcstore.repository.ProductRepository;
+import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import jakarta.validation.Valid;
 
+import java.security.Principal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @RestController
@@ -27,8 +32,7 @@ public class BuildController {
         System.out.println(">>> BuildController LOADED OK");
     }
 
-    // ✅ 1.1 Получить список сборок
-    // GET /api/builds
+    // GET /api/builds (публічно)
     @GetMapping
     public List<BuildResponse> getAllBuilds() {
         return buildRepository.findAll()
@@ -37,144 +41,100 @@ public class BuildController {
                 .toList();
     }
 
-    // ✅ Создать сборку
-    // POST /api/builds
-   @PostMapping
-public BuildResponse createBuild(@Valid @RequestBody BuildCreateRequest request) {
+    // POST /api/builds (тільки авторизовані)
+    @PostMapping
+    public BuildResponse createBuild(@Valid @RequestBody BuildCreateRequest request, Principal principal) {
+        String username = requireUsername(principal);
 
-    Build build = new Build();
-    build.setName(request.getName());
-
-    Build saved = buildRepository.save(build);
-    return toResponse(saved);
-}
-
-    // ✅ Добавить товар в сборку (1 товар на категорию)
-    // POST /api/builds/{buildId}/add/{productId}
-    @PostMapping("/{buildId}/add/{productId}")
-    public ResponseEntity<BuildResponse> addToBuild(@PathVariable Long buildId,
-                                                    @PathVariable Long productId) {
-
-        Build build = buildRepository.findById(buildId).orElse(null);
-        if (build == null) return ResponseEntity.notFound().build();
-
-        Product product = productRepository.findById(productId).orElse(null);
-        if (product == null) return ResponseEntity.notFound().build();
-
-        // правило: 1 товар на категорию (если категория задана)
-        build.getProducts().removeIf(p ->
-                p.getCategory() != null &&
-                product.getCategory() != null &&
-                p.getCategory().getId().equals(product.getCategory().getId())
-        );
-
-        build.getProducts().add(product);
+        Build build = new Build();
+        build.setName(request.getName());
+        build.setOwnerUsername(username);
 
         Build saved = buildRepository.save(build);
-        return ResponseEntity.ok(toResponse(saved));
+        return toResponse(saved);
     }
 
-    // ✅ Получить сборку
-    // GET /api/builds/{buildId}
+    // GET /api/builds/{buildId} (публічно)
     @GetMapping("/{buildId}")
     public ResponseEntity<BuildResponse> getBuild(@PathVariable Long buildId) {
-
         Build build = buildRepository.findById(buildId).orElse(null);
         if (build == null) return ResponseEntity.notFound().build();
-
         return ResponseEntity.ok(toResponse(build));
     }
 
-    // ✅ 1.2 Удалить сборку
-    // DELETE /api/builds/{buildId}
-    //
-    // ВАЖНО: если есть таблицы с FK на builds (например cart.build_id),
-    // Postgres может запретить удаление. Тогда вернём 409 Conflict.
+    // DELETE /api/builds/{buildId} (тільки власник)
     @DeleteMapping("/{buildId}")
-    public ResponseEntity<Void> deleteBuild(@PathVariable Long buildId) {
+    public ResponseEntity<Void> deleteBuild(@PathVariable Long buildId, Principal principal) {
 
-        if (!buildRepository.existsById(buildId)) {
-            return ResponseEntity.notFound().build();
+        String username = requireUsername(principal);
+
+        Build build = buildRepository.findById(buildId).orElse(null);
+        if (build == null) return ResponseEntity.notFound().build();
+
+        if (!username.equals(build.getOwnerUsername())) {
+            return ResponseEntity.status(403).build();
         }
 
         try {
             buildRepository.deleteById(buildId);
             return ResponseEntity.noContent().build();
         } catch (DataIntegrityViolationException e) {
-            // например: cart_build_id_fkey зависит от builds
             return ResponseEntity.status(409).build();
         }
     }
 
-    // ✅ 1.3 Удалить компонент из сборки по productId
-    // DELETE /api/builds/{buildId}/remove/{productId}
-    @DeleteMapping("/{buildId}/remove/{productId}")
-    public ResponseEntity<BuildResponse> removeFromBuild(@PathVariable Long buildId,
-                                                         @PathVariable Long productId) {
-
-        Build build = buildRepository.findById(buildId).orElse(null);
-        if (build == null) return ResponseEntity.notFound().build();
-
-        boolean removed = build.getProducts().removeIf(p ->
-                p.getId() != null && p.getId().equals(productId)
-        );
-
-        if (!removed) {
-            // продукт не был в сборке
-            return ResponseEntity.ok(toResponse(build));
+    private String requireUsername(Principal principal) {
+        String username = (principal != null) ? principal.getName() : null;
+        if (username == null || username.isBlank()) {
+            throw new UnauthorizedException("Unauthorized");
         }
-
-        Build saved = buildRepository.save(build);
-        return ResponseEntity.ok(toResponse(saved));
-    }
-
-    // ✅ 1.3 (альтернатива) Удалить компонент из сборки по categoryId
-    // DELETE /api/builds/{buildId}/removeByCategory/{categoryId}
-    @DeleteMapping("/{buildId}/removeByCategory/{categoryId}")
-    public ResponseEntity<BuildResponse> removeByCategory(@PathVariable Long buildId,
-                                                          @PathVariable Long categoryId) {
-
-        Build build = buildRepository.findById(buildId).orElse(null);
-        if (build == null) return ResponseEntity.notFound().build();
-
-        build.getProducts().removeIf(p ->
-                p.getCategory() != null &&
-                p.getCategory().getId() != null &&
-                p.getCategory().getId().equals(categoryId)
-        );
-
-        Build saved = buildRepository.save(build);
-        return ResponseEntity.ok(toResponse(saved));
-    }
-
-    // ✅ 1.4 Очистить сборку
-    // POST /api/builds/{buildId}/clear
-    @PostMapping("/{buildId}/clear")
-    public ResponseEntity<BuildResponse> clearBuild(@PathVariable Long buildId) {
-
-        Build build = buildRepository.findById(buildId).orElse(null);
-        if (build == null) return ResponseEntity.notFound().build();
-
-        build.getProducts().clear();
-
-        Build saved = buildRepository.save(build);
-        return ResponseEntity.ok(toResponse(saved));
+        return username;
     }
 
     private BuildResponse toResponse(Build build) {
-        List<Product> products = build.getProducts();
-        double total = 0;
 
-        for (Product p : products) {
-            total += p.getPrice();
+        // Якщо у твоєму Build метод називається НЕ getItems(),
+        // нижче я дам 1 команду як швидко знайти правильний.
+        var buildItems = build.getItems();
+
+        List<BuildItemResponse> items = new ArrayList<>();
+        if (buildItems != null) {
+            for (var it : buildItems) {
+                Product p = it.getProduct();
+                int qty = it.getQuantity();
+
+                items.add(new BuildItemResponse(
+                        it.getId(),
+                        it.getSlotType(),
+                        p,
+                        qty,
+                        it.getSubType()
+                ));
+            }
         }
+
+        double total = 0;
+        for (BuildItemResponse it : items) {
+            if (it.getProduct() != null) {
+                total += it.getProduct().getPrice() * it.getQuantity();
+            }
+        }
+
+        boolean canAddToCart = !items.isEmpty();
+        List<String> issues = new ArrayList<>();
+        if (items.isEmpty()) issues.add("Збірка порожня.");
+
+        LocalDateTime createdAt = build.getCreatedAt();
 
         return new BuildResponse(
                 build.getId(),
                 build.getName(),
-                build.getCreatedAt(),
-                products,
-                total
+                build.getOwnerUsername(),
+                createdAt,
+                items,
+                total,
+                canAddToCart,
+                issues
         );
     }
 }

@@ -1,21 +1,17 @@
+// src/main/java/com/pcstore/pcstore/config/SecurityConfig.java
 package com.pcstore.pcstore.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.cors.*;
 
 import java.util.List;
 
@@ -24,22 +20,23 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, DaoAuthenticationProvider authProvider) throws Exception {
 
         http
-                // Для REST + будущего фронта обычно CSRF выключают (или делают через токены)
                 .csrf(csrf -> csrf.disable())
-
-                // CORS для фронтенда (React/Vue)
                 .cors(Customizer.withDefaults())
-
+                .authenticationProvider(authProvider)
                 .authorizeHttpRequests(auth -> auth
-
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+
                         // ---- Публичные (витрина) ----
                         .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/builds/**").permitAll()
+
+                        // ---- Auth ----
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me").permitAll()
 
                         // ---- Админка на товары/категории ----
                         .requestMatchers(HttpMethod.POST, "/api/products/**").hasRole("ADMIN")
@@ -55,36 +52,28 @@ public class SecurityConfig {
                         // ---- Корзина только для авторизованных ----
                         .requestMatchers("/api/cart/**").authenticated()
 
-                        // ---- Сборки: создавать/изменять только авторизованным (логично, т.к. "мои сборки") ----
+                        // ---- Сборки: создавать/удалять только авторизованным ----
                         .requestMatchers(HttpMethod.POST, "/api/builds/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/builds/**").authenticated()
+                        .requestMatchers("/api/configurator/**").authenticated()
 
-                        // ---- Остальное пока открыто (если появятся новые эндпоинты — настроим) ----
                         .anyRequest().permitAll()
                 )
-
-                // Быстро для тестов: Basic Auth (логин/пароль)
                 .httpBasic(Customizer.withDefaults());
 
         return http.build();
     }
 
+    /**
+     * В твоей версии Spring Security (в составе Spring Boot 4.0.1) у DaoAuthenticationProvider
+     * нет пустого конструктора и нет setUserDetailsService(...), поэтому создаём так:
+     * new DaoAuthenticationProvider(userDetailsService) + setPasswordEncoder(...)
+     */
     @Bean
-    public UserDetailsService userDetailsService(PasswordEncoder encoder) {
-
-        UserDetails user = User.builder()
-                .username("user")
-                .password(encoder.encode("user"))
-                .roles("USER")
-                .build();
-
-        UserDetails admin = User.builder()
-                .username("admin")
-                .password(encoder.encode("admin"))
-                .roles("ADMIN")
-                .build();
-
-        return new InMemoryUserDetailsManager(user, admin);
+    public DaoAuthenticationProvider daoAuthenticationProvider(DbUserDetailsService uds, PasswordEncoder encoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(uds);
+        provider.setPasswordEncoder(encoder);
+        return provider;
     }
 
     @Bean

@@ -10,10 +10,13 @@ import java.util.Optional;
 public interface BuildRepository extends JpaRepository<Build, Long> {
 
     @Override
-    @EntityGraph(attributePaths = {"products", "products.category"})
+    @EntityGraph(attributePaths = {"items", "items.product", "items.product.category"})
     List<Build> findAll();
 
     @Override
-    @EntityGraph(attributePaths = {"products", "products.category"})
+    @EntityGraph(attributePaths = {"items", "items.product", "items.product.category"})
     Optional<Build> findById(Long id);
+
+    @EntityGraph(attributePaths = {"items", "items.product", "items.product.category"})
+    List<Build> findByOwnerUsernameOrderByCreatedAtDesc(String ownerUsername);
 }

@@ -6,12 +6,15 @@ import com.pcstore.pcstore.entity.Category;
 import com.pcstore.pcstore.entity.Product;
 import com.pcstore.pcstore.repository.CategoryRepository;
 import com.pcstore.pcstore.repository.ProductRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "Products", description = "Товары магазина")
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
@@ -26,6 +29,7 @@ public class ProductController {
     }
 
     // публичный доступ (GET разрешён всем)
+    @Operation(summary = "Список товаров", description = "Возвращает все товары. Если передать categoryId — вернёт товары только этой категории.")
     @GetMapping
     public List<Product> getAll(@RequestParam(required = false) Long categoryId) {
         if (categoryId != null) {
@@ -33,20 +37,27 @@ public class ProductController {
         }
         return productRepository.findAll();
     }
-    
-    @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        description = "Тело запроса для создания товара",
-        content = @io.swagger.v3.oas.annotations.media.Content(
-                mediaType = "application/json",
-                examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                        name = "CreateProductExample",
-                        value = "{\n  \"name\": \"RTX 4060\",\n  \"description\": \"Видеокарта\",\n  \"price\": 15999.99,\n  \"categoryId\": 2\n}"
-                )
-        )
-    )
 
-    // только ADMIN
+    @Operation(summary = "Получить товар по ID", description = "Карточка товара. Если товара нет — 404.")
+    @GetMapping("/{id}")
+    public ResponseEntity<Product> getById(@PathVariable Long id) {
+        return productRepository.findById(id)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            description = "Тело запроса для создания товара",
+            content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "application/json",
+                    examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                            name = "CreateProductExample",
+                            value = "{\n  \"name\": \"RTX 4060\",\n  \"description\": \"Видеокарта\",\n  \"price\": 15999.99,\n  \"categoryId\": 2\n}"
+                    )
+            )
+    )
+    @Operation(summary = "Создать товар (ADMIN)", description = "Создаёт товар. Доступно только для ADMIN. Валидирует поля DTO.")
     @PostMapping
     public Product create(@Valid @RequestBody ProductCreateRequest request) {
 
@@ -62,7 +73,7 @@ public class ProductController {
         return productRepository.save(product);
     }
 
-    // только ADMIN
+    @Operation(summary = "Обновить товар (ADMIN)", description = "Обновляет товар по ID. Если товара нет — 404.")
     @PutMapping("/{id}")
     public ResponseEntity<Product> update(@PathVariable Long id,
                                           @Valid @RequestBody ProductUpdateRequest request) {
@@ -82,7 +93,7 @@ public class ProductController {
         return ResponseEntity.ok(saved);
     }
 
-    // только ADMIN
+    @Operation(summary = "Удалить товар (ADMIN)", description = "Удаляет товар по ID. Если товара нет — 404.")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
 
